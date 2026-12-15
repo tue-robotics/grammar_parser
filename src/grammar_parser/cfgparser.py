@@ -62,8 +62,8 @@ import re
 if TYPE_CHECKING:
     import graphviz
 
-import rospy
 import yaml
+from rclpy.logging import get_logger
 
 
 class GrammarError(Exception):
@@ -466,11 +466,11 @@ class CFGParser:
             return self.parse_raw(target, words, debug)
 
         except GrammarError as ex:
-            rospy.logerr(f"grammar_parser, Grammar error: {ex}")
+            get_logger("grammar_parser").error(f"grammar_parser, Grammar error: {ex}")
             return {}
 
         except ParseError as ex:
-            rospy.logerr(f"grammar_parser, Parse error: {ex}")
+            get_logger("grammar_parser").error(f"grammar_parser, Parse error: {ex}")
             return {}
 
     def parse_raw(self, target: str, words: Union[str, List[str]], debug: bool = False):

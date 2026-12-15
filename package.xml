@@ -4,7 +4,7 @@
   schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>grammar_parser</name>
-  <version>0.0.1</version>
+  <version>0.1.0</version>
   <description>Context free grammar parser tools</description>
 
   <maintainer email="loy.vanbeek@gmail.com">Loy van Beek</maintainer>
@@ -14,16 +14,15 @@
   <url type="bugtracker">https://github.com/tue-robotics/grammar_parser/issues</url>
   <url type="repository">https://github.com/tue-robotics/grammar_parser</url>
 
-  <buildtool_depend>catkin</buildtool_depend>
-
-  <buildtool_depend>python3-setuptools</buildtool_depend>
-
-  <depend>rospy</depend>
-  <depend>python3-yaml</depend>
-
   <exec_depend>python-graphviz-pip</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <exec_depend>rclpy</exec_depend>
 
-  <test_depend>catkin_lint_cmake</test_depend>
+  <test_depend>ament_copyright</test_depend>
+  <test_depend>ament_mypy</test_depend>
+  <test_depend>ament_ruff</test_depend>
+  <test_depend>ament_xmllint</test_depend>
+  <test_depend>python3-pytest</test_depend>
 
   <doc_depend>python3-sphinx</doc_depend>
   <doc_depend>python-sphinx-autoapi-pip</doc_depend>
@@ -31,6 +30,7 @@
   <doc_depend>python3-yaml</doc_depend>
 
   <export>
+    <build_type>ament_python</build_type>
     <rosdoc config="rosdoc.yaml" />
   </export>
 

@@ -203,7 +203,7 @@ class TestSingleRule(unittest.TestCase):
             self.p.parse_raw(self.target_rule, "a b c d")  # Too many words.
 
     def test_single7(self):
-        self.assertEquals(self.p.parse_raw(self.target_rule, "a b c"), {"key": "value"})
+        self.assertEqual(self.p.parse_raw(self.target_rule, "a b c"), {"key": "value"})
 
 
 class TestSubrules(unittest.TestCase):
@@ -218,10 +218,10 @@ class TestSubrules(unittest.TestCase):
         self.p = CFGParser.fromstring(grammar)
 
     def test_sub1(self):
-        self.assertEquals(self.p.parse_raw(self.target_rule, "p"), "a")
+        self.assertEqual(self.p.parse_raw(self.target_rule, "p"), "a")
 
     def test_sub2(self):
-        self.assertEquals(self.p.parse_raw(self.target_rule, "q"), "b")
+        self.assertEqual(self.p.parse_raw(self.target_rule, "q"), "b")
 
 
 class TestEmptySubrules(unittest.TestCase):
@@ -238,16 +238,16 @@ class TestEmptySubrules(unittest.TestCase):
         self.p = CFGParser.fromstring(grammar)
 
     def test_empty_subrule1(self):
-        self.assertEquals(self.p.parse_raw(self.target_rule, "p"), "a")  # D reduces to empty.
+        self.assertEqual(self.p.parse_raw(self.target_rule, "p"), "a")  # D reduces to empty.
 
     def test_empty_subrule2(self):
-        self.assertEquals(self.p.parse_raw(self.target_rule, "q"), "b")  # E reduces to empty.
+        self.assertEqual(self.p.parse_raw(self.target_rule, "q"), "b")  # E reduces to empty.
 
     def test_empty_subrule3(self):
-        self.assertEquals(self.p.parse_raw(self.target_rule, "p r"), "a")
+        self.assertEqual(self.p.parse_raw(self.target_rule, "p r"), "a")
 
     def test_empty_subrule4(self):
-        self.assertEquals(self.p.parse_raw(self.target_rule, "q r"), "b")
+        self.assertEqual(self.p.parse_raw(self.target_rule, "q r"), "b")
 
     def test_empty_subrule5(self):
         with self.assertRaises(ParseError):
@@ -268,7 +268,7 @@ class TestComplexGrammar(unittest.TestCase):
 
         actual = self.p.parse(self.target_rule, sentence)
 
-        self.assertEquals(expected, actual)
+        self.assertEqual(expected, actual)
 
     def test_eegpsr_2(self):
         sentence = "could you please find rein near the living room"
@@ -276,7 +276,7 @@ class TestComplexGrammar(unittest.TestCase):
 
         actual = self.p.parse(self.target_rule, sentence)
 
-        self.assertEquals(expected, actual)
+        self.assertEqual(expected, actual)
 
     def test_eegpsr_3(self):
         sentence = "robot exit the arena"
@@ -284,7 +284,7 @@ class TestComplexGrammar(unittest.TestCase):
 
         actual = self.p.parse(self.target_rule, sentence)
 
-        self.assertEquals(expected, actual)
+        self.assertEqual(expected, actual)
 
     def test_eegpsr_4(self):
         sentence = "could you please deliver me the cans"
@@ -292,7 +292,7 @@ class TestComplexGrammar(unittest.TestCase):
 
         actual = self.p.parse(self.target_rule, sentence)
 
-        self.assertEquals(expected, actual)
+        self.assertEqual(expected, actual)
 
     def test_eegpsr_5(self):
         # This sentence does not make any common-sense but grammar-wise it does
@@ -307,18 +307,5 @@ class TestComplexGrammar(unittest.TestCase):
 
         actual = self.p.parse(self.target_rule, sentence)
 
-        self.assertEquals(expected, actual)
+        self.assertEqual(expected, actual)
 
-
-if __name__ == "__main__":
-    import rosunit
-
-    rosunit.unitrun("grammar_parser", "test_grammar_parser", TestOption)
-    rosunit.unitrun("grammar_parser", "test_grammar_parser", TestConjunct)
-    rosunit.unitrun("grammar_parser", "test_grammar_parser", TestRule)
-    rosunit.unitrun("grammar_parser", "test_grammar_parser", TestCfgParser)
-    rosunit.unitrun("grammar_parser", "test_grammar_parser", TestParseNextAtom)
-    rosunit.unitrun("grammar_parser", "test_grammar_parser", TestSingleRule)
-    rosunit.unitrun("grammar_parser", "test_grammar_parser", TestSubrules)
-    rosunit.unitrun("grammar_parser", "test_grammar_parser", TestEmptySubrules)
-    rosunit.unitrun("grammar_parser", "test_grammar_parser", TestComplexGrammar)
