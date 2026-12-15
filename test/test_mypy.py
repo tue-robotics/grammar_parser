@@ -20,7 +20,7 @@ from ament_mypy.main import main
 @pytest.mark.linter
 def test_mypy() -> None:  # noqa: D103
     try:
-        import importlib.resources as _  # noqa: F401
+        import importlib.resources as _  # noqa: F401, PLC0415
     except ModuleNotFoundError:
         # The importlib_resources package is a backport of the importlib.resources module
         # from Python 3.9. The 'policy' module of this project first tries to import from
@@ -28,4 +28,5 @@ def test_mypy() -> None:  # noqa: D103
         # There is a bug in mypy that manifests when this try/except import pattern is
         # used: https://github.com/python/mypy/issues/1153
         pytest.skip("This platform does not support mypy checking of importlib properly")
-    assert main(argv=["--config", ""]) == 0, "Found errors"
+    # Not the docs submodule
+    assert main(argv=["--config", "", "setup.py", "src", "test"]) == 0, "Found errors"

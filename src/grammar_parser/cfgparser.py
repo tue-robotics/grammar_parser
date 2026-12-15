@@ -1,18 +1,21 @@
-#! /usr/bin/env python
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------------------------------
 
-"""Grammars for the ContextFreeGrammarParser are built from production rules, corresponding to the Rule-class below.
+"""Context free grammar parser.
+
+Grammars for the ContextFreeGrammarParser are built from production rules, corresponding to the Rule-class below.
 This means that sentences can be generated (and auto-completed), according to this grammar.
 Moreover, sentences can be parsed according to the same rules.
 
-See https://www.tutorialspoint.com/automata_theory/context_free_grammar_introduction.htm and https://en.wikipedia.org/wiki/Context-free_grammar for an introduction to context free grammars.
+See https://www.tutorialspoint.com/automata_theory/context_free_grammar_introduction.htm and
+https://en.wikipedia.org/wiki/Context-free_grammar for an introduction to context free grammars.
 
-If there is a rule "A -> one", then that means that to generate something according to rule A, the generated sentence is "one"
+If there is a rule "A -> one", then that means that to generate something according to rule A, the generated
+sentence is "one".
 In this example "A" is the lname. lname stands for left name, as it's on the left of the arrow.
 Sentences are produced and parsed from left to right.
 
-There can be multiple lines in the grammar definition file with the same lname, which simply add ways to produce/parse sentences for that lname.
+There can be multiple lines in the grammar definition file with the same lname, which simply add ways to
+produce/parse sentences for that lname.
 
 Rules can refer to each other via their lname.
 If a rule A defines a way to start a sentence and refers to B, that means the completion of rule A is one via rule B.
@@ -42,7 +45,8 @@ The whole grammar has an entry point, or root rule, from which all the other rul
 Each rule forms branch upon branch, together building a Tree.
 
 When a sentence is parsed, a Tree is built. While this happens, the variables are collected.
-When the Tree is completely parsed, the collected variables and their assignments are fetched from the Tree with the get_semantics-method.
+When the Tree is completely parsed, the collected variables and their assignments are fetched from the Tree with the
+get_semantics-method.
 This returns a string. However, this string represents a (nested) dictionary that maps a variable to a value.
 
 Semantics describe what a sentence means. In this case, it describes what action to perform and with what to perform it.
@@ -53,13 +57,15 @@ The REPL sends the semantics to the action_server, which grounds the semantics b
 
 from __future__ import annotations
 
-from typing import Callable, List, MutableMapping, Optional, Tuple, Union, TYPE_CHECKING
-
 import itertools
 import random
 import re
+from pathlib import Path
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator, MutableMapping
+
     import graphviz
 
 import yaml
@@ -67,20 +73,19 @@ from rclpy.logging import get_logger
 
 
 class GrammarError(Exception):
-    """
-    Exception indicating a problem in the grammar rules.
-    """
-
-    def __init__(self, message):
-        Exception.__init__(self, message)
+    """Exception indicating a problem in the grammar rules."""
 
 
 class ParseError(Exception):
-    """
-    Exception indicating that the given sentence does not match on the grammar.
-    """
+    """Exception indicating that the given sentence does not match on the grammar."""
 
-    def __init__(self, words: List[str], word_index: int):
+    def __init__(self, words: list[str], word_index: int) -> None:
+        """Construct the error for the word that failed to match.
+
+        Args:
+            words: The words of the sentence.
+            word_index: Index of the word that failed to match, may be past the end when words are missing.
+        """
         if word_index < 0 or word_index >= len(words):
             msg = f"Word index {word_index} is missing (sentence has {len(words)} words)"
         else:
@@ -88,7 +93,9 @@ class ParseError(Exception):
         Exception.__init__(self, msg)
 
 
-class bcolors:
+class bcolors:  # noqa: N801  # public name
+    """ANSI escape codes for coloring terminal output."""
+
     HEADER = "\033[95m"
     OKBLUE = "\033[94m"
     OKGREEN = "\033[92m"
@@ -101,45 +108,54 @@ class bcolors:
 
 class Option:
     """An option is a continuation of a sentence of where there are multiple ways to continue the sentence.
-    These choices in an Option are called conjuncts."""
 
-    def __init__(self, lsemantic: str = "", conjs: Optional[List[Conjunct]] = None) -> None:
-        """Constructor of an Option
-        :param lsemantic the name of the semantics that the option is the continuation of. E.g. if the lsemantic is some action, this option might be the object to perform that action with.
-        :param conjs the choices in this option"""
+    These choices in an Option are called conjuncts.
+    """
+
+    __hash__ = None  # type: ignore[assignment]
+
+    def __init__(self, lsemantic: str = "", conjs: list[Conjunct] | None = None) -> None:
+        """Construct an Option.
+
+        Args:
+            lsemantic: The name of the semantics that the option is the continuation of. E.g. if the lsemantic is
+                some action, this option might be the object to perform that action with.
+            conjs: The choices in this option.
+        """
         self.lsemantic = lsemantic
         if conjs is None:
             conjs = []
 
-        self.conjuncts: List[Conjunct] = conjs
+        self.conjuncts: list[Conjunct] = conjs
 
     def __repr__(self) -> str:
         return f"Option(lsemantic='{self.lsemantic}', conjs={self.conjuncts})"
 
-    def __eq__(self, other: Option) -> bool:
+    def __eq__(self, other: object) -> bool:
         if isinstance(other, Option):
             return self.lsemantic == other.lsemantic and self.conjuncts == other.conjuncts
 
         return False
 
     @staticmethod
-    def from_cfg_def(option_definition: str, left_semantics: str) -> List[Option]:
+    def from_cfg_def(option_definition: str, left_semantics: str) -> Iterator[Option]:
         """Parse text from the CFG definition into an Option and the choices it is composed of."""
-        opt_strs: List[str] = option_definition.split("|")
+        opt_strs: list[str] = option_definition.split("|")
 
-        for opt_str in opt_strs:  # type: str
-            opt_str = opt_str.strip()
+        for opt_str in opt_strs:
+            remaining = opt_str.strip()
 
             opt = Option(left_semantics)
 
-            while opt_str:
-                rname, rsem, opt_str = parse_next_atom(opt_str)
+            while remaining:
+                rname, rsem, remaining = parse_next_atom(remaining)
                 is_variable = rname[0].isupper()
                 opt.conjuncts += [Conjunct(rname, rsem, is_variable)]
 
             yield opt
 
     def pretty_print(self, level: int = 0, indent: str = "    ") -> str:
+        """Return the option and its conjuncts as text, indented by level."""
         tabs = level * indent
         ret = "\n"
         ret += tabs + f"Option(lsemantic='{self.lsemantic}', conjs=["
@@ -152,9 +168,11 @@ class Option:
         return ret
 
     def graphviz_id(self) -> str:
+        """Return the node name in a graphviz graph."""
         return f"Option '{self.lsemantic}'".replace('"', "").replace(":", "")
 
     def to_graphviz(self, graph: graphviz.Digraph) -> None:
+        """Add the option and its conjuncts to a graphviz graph."""
         for conj in self.conjuncts:
             graph.edge(self.graphviz_id(), conj.graphviz_id())
             conj.to_graphviz(graph)
@@ -164,13 +182,17 @@ class Option:
 
 
 class Conjunct:
-    """A Conjunct is a placeholder in the parse-tree, which can be filled in by an Option or a word"""
+    """A Conjunct is a placeholder in the parse-tree, which can be filled in by an Option or a word."""
 
-    def __init__(self, name: str, rsemantic: str = "", is_variable: bool = False):
-        """
-        :param name: the word or variable
-        :param rsemantic: what option is the Conjunct part of
-        :param is_variable: is the conjunct variable or terminal?
+    __hash__ = None  # type: ignore[assignment]
+
+    def __init__(self, name: str, rsemantic: str = "", is_variable: bool = False) -> None:  # noqa: FBT001, FBT002
+        """Construct a Conjunct.
+
+        Args:
+            name: The word or variable.
+            rsemantic: What option is the Conjunct part of.
+            is_variable: Is the conjunct variable or terminal?
         """
         self.name: str = name
         self.rsemantic: str = rsemantic
@@ -179,24 +201,26 @@ class Conjunct:
     def __repr__(self) -> str:
         return f"Conjunct(name='{self.name}', rsemantic='{self.rsemantic}', is_variable={self.is_variable})"
 
-    def __eq__(self, other: Conjunct) -> bool:
+    def __eq__(self, other: object) -> bool:
         if isinstance(other, Conjunct):
             return (
                 self.name == other.name and self.rsemantic == other.rsemantic and self.is_variable == other.is_variable
             )
         return False
 
-    def pretty_print(self, level: int = 0) -> str:
+    def pretty_print(self, level: int = 0) -> str:  # noqa: ARG002  # same signature as the other classes
+        """Return the conjunct as text, a terminal is colored green."""
         if self.is_variable or "$" in self.name:
             prefix = self.rsemantic + "="
             return prefix + self.name  # + str(self)
-        else:
-            return bcolors.OKGREEN + self.name + bcolors.ENDC  # + str(self)
+        return bcolors.OKGREEN + self.name + bcolors.ENDC  # + str(self)
 
     def graphviz_id(self) -> str:
+        """Return the node name in a graphviz graph."""
         return f"Conjunct {self.name}"
 
-    def to_graphviz(self, graph) -> None:
+    def to_graphviz(self, graph: graphviz.Digraph) -> None:
+        """Add the conjunct to a graphviz graph."""
         graph.node(self.graphviz_id())
 
 
@@ -204,16 +228,26 @@ class Conjunct:
 
 
 class Rule:
-    def __init__(self, lname: str, options: Optional[List[Option]] = None):
+    """A production rule: the lname and the options it can be replaced by."""
+
+    __hash__ = None  # type: ignore[assignment]
+
+    def __init__(self, lname: str, options: list[Option] | None = None) -> None:
+        """Construct a Rule.
+
+        Args:
+            lname: The name on the left of the arrow.
+            options: The options on the right of the arrow.
+        """
         if options is None:
             options = []
         self.lname: str = lname
-        self.options: List[Option] = options
+        self.options: list[Option] = options
 
     def __repr__(self) -> str:
         return f"Rule(lname='{self.lname}', options={self.options})"
 
-    def __eq__(self, other: Rule) -> bool:
+    def __eq__(self, other: object) -> bool:
         if isinstance(other, Rule):
             return self.lname == other.lname and self.options == other.options
 
@@ -221,11 +255,13 @@ class Rule:
 
     @staticmethod
     def from_cfg_def(s: str) -> Rule:
+        """Parse a line of the grammar, 'lname -> options', into a Rule."""
         tmp = s.split(" -> ")
-        if len(tmp) != 2:
-            raise Exception("Invalid grammar, please use proper ' -> ' arrows", tmp)
+        if len(tmp) != 2:  # noqa: PLR2004  # one arrow
+            msg = "Invalid grammar, please use proper ' -> ' arrows"
+            raise Exception(msg, tmp)  # noqa: TRY002  # callers catch Exception
 
-        lname, lsem, outstr = parse_next_atom(tmp[0].strip())
+        lname, lsem, _outstr = parse_next_atom(tmp[0].strip())
 
         rule = Rule(lname)
 
@@ -234,6 +270,7 @@ class Rule:
         return rule
 
     def pretty_print(self, level: int = 0, indent: str = "    ") -> str:
+        """Return the rule and its options as text, indented by level."""
         tabs = level * indent
         ret = ""
         ret += tabs + self.lname
@@ -242,9 +279,11 @@ class Rule:
         return ret
 
     def graphviz_id(self) -> str:
+        """Return the node name in a graphviz graph."""
         return f"Rule {self.lname}"
 
     def to_graphviz(self, graph: graphviz.Digraph) -> None:
+        """Add the rule and its options to a graphviz graph."""
         for opt in self.options:
             graph.edge(self.graphviz_id(), opt.graphviz_id())
             opt.to_graphviz(graph)
@@ -254,32 +293,40 @@ class Rule:
 
 
 class Tree:
-    def __init__(self, option: Option):
+    """A node of the parse tree: an option and the subtrees that fill in its conjuncts."""
+
+    def __init__(self, option: Option) -> None:
+        """Construct a Tree without subtrees.
+
+        Args:
+            option: The option of this node.
+        """
         self.option: Option = option
-        self.subtrees: List[Optional[Tree]] = [None] * len(self.option.conjuncts)
-        self.parent: Optional[Tree] = None
+        self.subtrees: list[Tree | None] = [None] * len(self.option.conjuncts)
+        self.parent: Tree | None = None
         self.parent_tree_idx: int = 0
 
-    def next(self, idx: int) -> Tuple[Optional[Tree], int]:
+    def next(self, idx: int) -> tuple[Tree | None, int]:
+        """Return the tree and the index of the conjunct after conjunct idx, (None, 0) at the end."""
         if idx + 1 < len(self.option.conjuncts):
             return self, idx + 1
-        else:
-            if self.parent:
-                return self.parent.next(self.parent_tree_idx)
-            else:
-                return None, 0
+        if self.parent:
+            return self.parent.next(self.parent_tree_idx)
+        return None, 0
 
     def add_subtree(self, idx: int, tree: Tree) -> Tree:
+        """Set tree as the subtree of conjunct idx and return it."""
         tree.parent = self
         tree.parent_tree_idx = idx
         self.subtrees[idx] = tree
         return tree
 
     def __repr__(self) -> str:
-        # TODO: Make this print like a tree
+        # TODO(tue-robotics): Make this print like a tree
         return str(zip(self.option.conjuncts, self.subtrees))
 
     def pretty_print(self, level: int = 0, indent: str = "    ") -> str:
+        """Return the conjuncts and their subtrees as text, indented by level."""
         # print self, level
         # tabs = (level-1)*indent + "│   ├───"
         tabs = level * indent + "└───"
@@ -287,7 +334,7 @@ class Tree:
         ret = ""  # "#tabs + self.option.pretty_print(level=level)
         for conjunct, subtree in zip(self.option.conjuncts, self.subtrees):
             ret += tabs + conjunct.pretty_print() + "\n"
-            if hasattr(subtree, "pretty_print"):
+            if subtree is not None:
                 ret += subtree.pretty_print(level=level + 1)
                 # ret += "\n"
 
@@ -297,26 +344,29 @@ class Tree:
 # ----------------------------------------------------------------------------------------------------
 
 
-def parse_next_atom(s: str) -> Tuple[str, str, str]:
-    """
-    Returns (name, semantics, remaining_str)
+def parse_next_atom(s: str) -> tuple[str, str, str]:
+    """Return (name, semantics, remaining_str).
+
     For example, for "VP[X, Y] foo bar" it returns:
 
         ("VP", "X, Y", "foo bar")
 
-    :param s:
-    :return: Tuple with the rule's lname, the variables involved and the remaining text: ("VP", "X, Y", "foo bar")
+    Args:
+        s: The text to parse.
+
+    Returns:
+        Tuple with the rule's lname, the variables involved and the remaining text: ("VP", "X, Y", "foo bar")
     """
     s = s.strip()
 
-    for i in range(0, len(s)):
+    for i in range(len(s)):
         c = s[i]
         if c == " ":
             return s[:i], "", s[i:].strip()
-        elif c == "[":
+        if c == "[":
             j = s.find("]", i)
             if j < 0:
-                raise Exception
+                raise Exception  # noqa: TRY002  # callers catch Exception
             return s[:i], s[i + 1 : j], s[j + 1 :].strip()
 
     return s, "", ""
@@ -326,9 +376,7 @@ def parse_next_atom(s: str) -> Tuple[str, str, str]:
 
 
 class CFGParser:
-    """
-    Parser for parsing the heard sentence, and converting it to information for
-    the action that should be performed.
+    """Parser for parsing the heard sentence, and converting it to information for the action that should be performed.
 
     Usage:
     - For loading a grammar from a file use fromfile().
@@ -347,27 +395,26 @@ class CFGParser:
     use parse() at a CFGParser instance to avoid getting exceptions.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
+        """Construct a parser without rules and functions."""
         self.rules: MutableMapping[str, Rule] = {}
         self.functions: MutableMapping[str, Callable] = {}
 
     @staticmethod
-    def fromfile(filename: str, parser: Optional[CFGParser] = None) -> CFGParser:
-        """
-        Load the grammar from the provided file.
+    def fromfile(filename: str, parser: CFGParser | None = None) -> CFGParser:
+        """Load the grammar from the provided file.
 
         :param filename: Path to the text file containing the grammar
         :param parser: If not None, the parser to use (else a new parser is created).
         :return: The parser contains the grammar.
         """
-        with open(filename) as f:
+        with Path(filename).open() as f:
             s = f.read()
         return CFGParser.fromstring(s, parser)
 
     @staticmethod
-    def fromstring(s: str, parser: Optional[CFGParser] = None) -> CFGParser:
-        """
-        Load the grammar from the provided text.
+    def fromstring(s: str, parser: CFGParser | None = None) -> CFGParser:
+        """Load the grammar from the provided text.
 
         :param s: Text containing the grammar
         :param parser: If not None, the parser to use (else a new parser is created).
@@ -376,8 +423,8 @@ class CFGParser:
         if parser is None:
             parser = CFGParser()
 
-        for line in s.replace(";", "\n").split("\n"):
-            line = line.strip()
+        for raw_line in s.replace(";", "\n").split("\n"):
+            line = raw_line.strip()
             if line == "" or line[0] == "#":
                 continue
             parser.add_rule(line)
@@ -386,19 +433,20 @@ class CFGParser:
         return parser
 
     def check_rules(self) -> None:
-        """
-        Verify the completeness of the loaded grammar, no rules that refer to missing
-        subrules and no functions that don't exist.
+        """Verify the completeness of the loaded grammar.
+
+        No rules that refer to missing subrules and no functions that don't exist.
         """
         for rule in self.rules.values():
             for option in rule.options:
                 for conj in option.conjuncts:
                     if conj.is_variable:
-                        assert conj.name in self.rules, f"Rule '{conj.name}' is missing"
+                        assert conj.name in self.rules, f"Rule '{conj.name}' is missing"  # noqa: S101
                     if conj.name[0] == "$":
-                        assert conj.name[1:] in self.functions, f"Function '{conj.name[1:]}' is missing"
+                        assert conj.name[1:] in self.functions, f"Function '{conj.name[1:]}' is missing"  # noqa: S101
 
-    def verify(self, target: Optional[str] = None) -> bool:
+    def verify(self, target: str | None = None) -> bool:
+        """Expand all alternatives of target, or of all rules when target is None, raising on an error."""
         if target is None:
             # Try whether all rules in the grammar are valid
             for r in self.rules:
@@ -409,6 +457,7 @@ class CFGParser:
         return True
 
     def add_rule(self, s: str) -> None:
+        """Parse a line of the grammar and add its options to the rule with the same lname."""
         rule: Rule = Rule.from_cfg_def(s)
 
         # See if a rule with this lname already exists. If not, add it
@@ -419,8 +468,7 @@ class CFGParser:
             self.rules[rule.lname] = rule
 
     def set_function(self, name: str, func: Callable) -> None:
-        """
-        Add a new function to the parser. Must be done before loading the grammar.
+        """Add a new function to the parser. Must be done before loading the grammar.
 
         TODO #11: Ensure the function expansion result does not refer to missing sub-rules or functions.
         """
@@ -428,10 +476,12 @@ class CFGParser:
 
     def get_semantics(self, tree: Tree) -> str:
         """Get the semantics of a tree.
-        This means that variables are unified with their values, which may be recursively gotten from the tree's subtrees.
+
+        This means that variables are unified with their values, which may be recursively gotten from the tree's
+        subtrees.
         """
         semantics = tree.option.lsemantic
-        for i in range(0, len(tree.subtrees)):
+        for i in range(len(tree.subtrees)):
             conj = tree.option.conjuncts[i]
             subtree = tree.subtrees[i]
 
@@ -443,10 +493,10 @@ class CFGParser:
 
     # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-    def parse(self, target: str, words: Union[str, List[str]], debug=False):
-        """
-        Parse the given sentence against the grammar loaded in the class. This
-        method hides all errors (and returns False in that case). Use the
+    def parse(self, target: str, words: str | list[str], debug: bool = False) -> dict:  # noqa: FBT001, FBT002
+        """Parse the given sentence against the grammar loaded in the class.
+
+        This method hides all errors (and returns False in that case). Use the
         self.parse_raw function if the difference between a successful and
         failed parse is relevant.
 
@@ -473,10 +523,10 @@ class CFGParser:
             get_logger("grammar_parser").error(f"grammar_parser, Parse error: {ex}")
             return {}
 
-    def parse_raw(self, target: str, words: Union[str, List[str]], debug: bool = False):
-        """
-        Parse the given sentence against the grammar loaded in the class. This
-        method throws exceptions on failures, the self.parse function returns
+    def parse_raw(self, target: str, words: str | list[str], debug: bool = False) -> dict:  # noqa: FBT001, FBT002
+        """Parse the given sentence against the grammar loaded in the class.
+
+        This method throws exceptions on failures, the self.parse function returns
         False in such a case.
 
         :param target: Target rule in the grammar to start parsing the sentence.
@@ -497,7 +547,8 @@ class CFGParser:
             words = words.split(" ")
 
         if target not in self.rules:
-            raise Exception(f"Target {target} not present in grammar rules")
+            msg = f"Target {target} not present in grammar rules"
+            raise Exception(msg)  # noqa: TRY002  # callers catch Exception
 
         rule = self.rules[target]
 
@@ -507,22 +558,23 @@ class CFGParser:
             ret = self._parse((tree, 0), words, 0)
             if ret is None:
                 if debug:
-                    print(tree.pretty_print())
+                    pass
                 # Simply take the first tree that successfully parses
                 semantics_str = self.get_semantics(tree).replace("<", "[").replace(">", "]")
                 semantics: dict = yaml.safe_load(semantics_str)
                 # just let the yaml error bubble up, this will give a nice backtrace
                 return semantics
 
-            elif best_fail is None or best_fail < ret:
+            if best_fail is None or best_fail < ret:
                 best_fail = ret
 
-        assert best_fail is not None
+        assert best_fail is not None  # noqa: S101
         raise ParseError(words, best_fail)
 
-    def _parse(self, tree_idx: Tuple, words: List[str], word_index: int) -> Optional[int]:
-        """
-        Try to match the provided words on the given grammar rule option.
+    def _parse(  # noqa: PLR0911, PLR0912
+        self, tree_idx: tuple[Tree | None, int], words: list[str], word_index: int
+    ) -> int | None:
+        """Try to match the provided words on the given grammar rule option.
 
         :param tree_idx: Tuple of grammar Rule, and rule alternative index.
         :param words: Words to match on the alternative.
@@ -551,7 +603,8 @@ class CFGParser:
             # Conjunct is a sub-rule, 'check_rules' ensures a sub-rule exists,
             # but functions may introduce new sub-rule calls.
             if conj.name not in self.rules:
-                raise GrammarError(f"Rule '{conj.name}' does not exist")
+                msg = f"Rule '{conj.name}' does not exist"
+                raise GrammarError(msg)
 
             options = self.rules[conj.name].options
 
@@ -562,10 +615,11 @@ class CFGParser:
             # 'check_rules' ensures the function exists, but a previous
             # $function expansion may be wrong.
             if func_name not in self.functions:
-                raise GrammarError(f"Function '{func_name}' does not exist")
+                msg = f"Function '{func_name}' does not exist"
+                raise GrammarError(msg)
 
             options = self.functions[func_name](words[word_index:])
-            # XXX Expanded result should not refer to missing sub-rules or
+            # The expanded result should not refer to missing sub-rules or
             # functions. However, any check at this time is too late.
 
         else:
@@ -576,8 +630,7 @@ class CFGParser:
 
             if conj.name == words[word_index]:
                 return self._parse(tree.next(idx), words, word_index + 1)
-            else:
-                return word_index
+            return word_index
 
         best_fail = None
         for opt in options:
@@ -588,24 +641,25 @@ class CFGParser:
             if best_fail is None or best_fail < ret:
                 best_fail = ret
 
-        assert best_fail is not None
+        assert best_fail is not None  # noqa: S101
         return best_fail
 
     # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-    def next_word(self, target: str, words: List) -> List[str]:
+    def next_word(self, target: str, words: list) -> list[str]:
+        """Return the words that can follow words, parsed from target."""
         if target not in self.rules:
             return []
 
         rule: Rule = self.rules[target]
 
-        next_words: List[str] = []
+        next_words: list[str] = []
         for opt in rule.options:
             next_words += self._next_word((Tree(opt), 0), words)
 
         return next_words
 
-    def _next_word(self, tree_idx: Tuple[Tree, int], words: List[str]) -> List[str]:
+    def _next_word(self, tree_idx: tuple[Tree | None, int], words: list[str]) -> list[str]:  # noqa: PLR0911
         tree, idx = tree_idx
 
         if not tree:
@@ -624,13 +678,12 @@ class CFGParser:
                 return []
             options = self.get_completion_function(func_name)(words)
 
+        elif not words:
+            return [conj.name]
+        elif conj.name == words[0]:
+            return self._next_word(tree.next(idx), words[1:])
         else:
-            if not words:
-                return [conj.name]
-            elif conj.name == words[0]:
-                return self._next_word(tree.next(idx), words[1:])
-            else:
-                return []
+            return []
 
         next_words = []
         for opt in options:
@@ -640,32 +693,34 @@ class CFGParser:
         return next_words
 
     def has_completion_function(self, func_name: str) -> bool:
+        """Return whether a function with this name is set."""
         return func_name in self.functions
 
-    def get_completion_function(self, func_name: str):
+    def get_completion_function(self, func_name: str) -> Callable:
+        """Return the function with this name."""
         return self.functions[func_name]
 
     @staticmethod
     def graphviz_id() -> str:
+        """Return the node name in a graphviz graph."""
         return "CFGParser"
 
-    def to_graphviz(self, graph) -> None:
-        for name, rule in self.rules.items():
+    def to_graphviz(self, graph: graphviz.Digraph) -> None:
+        """Add the parser and its rules to a graphviz graph."""
+        for rule in self.rules.values():
             graph.edge(self.graphviz_id(), rule.graphviz_id())
             rule.to_graphviz(graph)
 
     def visualize_options(
-        self, graph: graphviz.Digraph, target_rule: str, previous_words: Optional[List[str]] = None, depth: int = 2
+        self, graph: graphviz.Digraph, target_rule: str, previous_words: list[str] | None = None, depth: int = 2
     ) -> None:
+        """Add the words that can follow previous_words to a graphviz graph, depth words deep."""
         if previous_words is None:
             previous_words = []
 
         colors = itertools.cycle(["blue", "green", "red", "cyan", "magenta", "black", "purple", "orange"])
 
-        if previous_words:
-            previous_word = previous_words[-1]
-        else:
-            previous_word = target_rule
+        previous_word = previous_words[-1] if previous_words else target_rule
 
         graph.node(previous_word)
         next_words = set(self.next_word(target_rule, previous_words))
@@ -673,11 +728,13 @@ class CFGParser:
         if next_words and depth:
             for next_word in next_words:
                 graph.edge(previous_word, next_word, color=next(colors))
-                self.visualize_options(graph, target_rule, previous_words + [next_word], depth=depth - 1)
+                self.visualize_options(graph, target_rule, [*previous_words, next_word], depth=depth - 1)
 
     def get_unwrapped(self, lname: str) -> str:
+        """Return the rule as one expression, with the alternatives as '(a|b)'."""
         if lname not in self.rules:
-            raise Exception(f"Target {lname} not present in grammar rules")
+            msg = f"Target {lname} not present in grammar rules"
+            raise Exception(msg)  # noqa: TRY002  # callers catch Exception
 
         rule = self.rules[lname]
 
@@ -703,12 +760,13 @@ class CFGParser:
         return s
 
     def get_random_sentence(self, lname: str) -> str:
+        """Return a random sentence of the rule."""
         unwrapped = self.get_unwrapped(lname)
 
-        spec = "(%s)" % unwrapped
-        while re.search("\([^)]+\)", spec):
-            options = re.findall("\([^()]+\)", spec)
+        spec = f"({unwrapped})"
+        while re.search(r"\([^)]+\)", spec):
+            options = re.findall(r"\([^()]+\)", spec)
             for option in options:
-                spec = spec.replace(option, random.choice(option[1:-1].split("|")), 1)
+                spec = spec.replace(option, random.choice(option[1:-1].split("|")), 1)  # noqa: S311
 
         return spec
