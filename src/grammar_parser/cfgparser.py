@@ -68,7 +68,7 @@ if TYPE_CHECKING:
 
     import graphviz
 
-import yaml
+import yaml  # type: ignore[import-untyped, unused-ignore]  # mypy 1.9 of Noble wants stubs
 from rclpy.logging import get_logger
 
 
