@@ -4,6 +4,8 @@
 
 Parser for (Context Free) Grammars
 
+Coming from the ROS 1 version? See [MIGRATION.md](MIGRATION.md).
+
 Example grammars:
 
 ```text
