@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from grammar_parser.cfgparser import CFGParser, Conjunct, Option, ParseError, Rule, parse_next_atom
+from grammar_parser.cfgparser import CFGParser, Conjunct, GrammarError, Option, ParseError, Rule, parse_next_atom
 
 
 class TestOption(unittest.TestCase):
@@ -310,3 +310,40 @@ class TestComplexGrammar(unittest.TestCase):
         actual = self.p.parse(self.target_rule, sentence)
 
         assert expected == actual
+
+
+class TestGrammarErrors(unittest.TestCase):
+    def test_missing_rule(self) -> None:
+        with pytest.raises(GrammarError, match="Rule 'B' is missing"):
+            CFGParser.fromstring("A -> B")
+
+    def test_missing_function(self) -> None:
+        with pytest.raises(GrammarError, match="Function 'f' is missing"):
+            CFGParser.fromstring("A -> $f")
+
+    def test_missing_arrow(self) -> None:
+        with pytest.raises(GrammarError, match="arrows"):
+            CFGParser.fromstring("A B")
+
+    def test_missing_bracket(self) -> None:
+        with pytest.raises(GrammarError, match="Missing ']'"):
+            parse_next_atom("A[X b")
+
+    def test_unknown_target(self) -> None:
+        parser = CFGParser.fromstring("A -> a")
+        with pytest.raises(GrammarError, match="Target B not present"):
+            parser.parse_raw("B", "a")
+        assert parser.parse("B", "a") == {}
+
+
+class TestKeywordOnly(unittest.TestCase):
+    def test_conjunct_is_variable(self) -> None:
+        assert Conjunct("A", "", is_variable=True).is_variable
+        with pytest.raises(TypeError):
+            Conjunct("A", "", True)  # type: ignore[misc, unused-ignore]  # noqa: FBT003
+
+    def test_parse_debug(self) -> None:
+        parser = CFGParser.fromstring('A["x"] -> a')
+        assert parser.parse("A", "a", debug=True) == "x"
+        with pytest.raises(TypeError):
+            parser.parse_raw("A", "a", True)  # type: ignore[misc, unused-ignore]  # noqa: FBT003

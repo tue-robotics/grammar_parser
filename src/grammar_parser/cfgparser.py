@@ -93,7 +93,7 @@ class ParseError(Exception):
         Exception.__init__(self, msg)
 
 
-class bcolors:  # noqa: N801  # public name
+class BColors:
     """ANSI escape codes for coloring terminal output."""
 
     HEADER = "\033[95m"
@@ -150,7 +150,7 @@ class Option:
             while remaining:
                 rname, rsem, remaining = parse_next_atom(remaining)
                 is_variable = rname[0].isupper()
-                opt.conjuncts += [Conjunct(rname, rsem, is_variable)]
+                opt.conjuncts += [Conjunct(rname, rsem, is_variable=is_variable)]
 
             yield opt
 
@@ -186,7 +186,7 @@ class Conjunct:
 
     __hash__ = None  # type: ignore[assignment]
 
-    def __init__(self, name: str, rsemantic: str = "", is_variable: bool = False) -> None:  # noqa: FBT001, FBT002
+    def __init__(self, name: str, rsemantic: str = "", *, is_variable: bool = False) -> None:
         """Construct a Conjunct.
 
         Args:
@@ -213,7 +213,7 @@ class Conjunct:
         if self.is_variable or "$" in self.name:
             prefix = self.rsemantic + "="
             return prefix + self.name  # + str(self)
-        return bcolors.OKGREEN + self.name + bcolors.ENDC  # + str(self)
+        return BColors.OKGREEN + self.name + BColors.ENDC  # + str(self)
 
     def graphviz_id(self) -> str:
         """Return the node name in a graphviz graph."""
@@ -258,8 +258,8 @@ class Rule:
         """Parse a line of the grammar, 'lname -> options', into a Rule."""
         tmp = s.split(" -> ")
         if len(tmp) != 2:  # noqa: PLR2004  # one arrow
-            msg = "Invalid grammar, please use proper ' -> ' arrows"
-            raise Exception(msg, tmp)  # noqa: TRY002  # callers catch Exception
+            msg = f"Invalid grammar rule '{s}', please use proper ' -> ' arrows"
+            raise GrammarError(msg)
 
         lname, lsem, _outstr = parse_next_atom(tmp[0].strip())
 
@@ -366,7 +366,8 @@ def parse_next_atom(s: str) -> tuple[str, str, str]:
         if c == "[":
             j = s.find("]", i)
             if j < 0:
-                raise Exception  # noqa: TRY002  # callers catch Exception
+                msg = f"Missing ']' in '{s}'"
+                raise GrammarError(msg)
             return s[:i], s[i + 1 : j], s[j + 1 :].strip()
 
     return s, "", ""
@@ -440,10 +441,12 @@ class CFGParser:
         for rule in self.rules.values():
             for option in rule.options:
                 for conj in option.conjuncts:
-                    if conj.is_variable:
-                        assert conj.name in self.rules, f"Rule '{conj.name}' is missing"  # noqa: S101
-                    if conj.name[0] == "$":
-                        assert conj.name[1:] in self.functions, f"Function '{conj.name[1:]}' is missing"  # noqa: S101
+                    if conj.is_variable and conj.name not in self.rules:
+                        msg = f"Rule '{conj.name}' is missing"
+                        raise GrammarError(msg)
+                    if conj.name[0] == "$" and conj.name[1:] not in self.functions:
+                        msg = f"Function '{conj.name[1:]}' is missing"
+                        raise GrammarError(msg)
 
     def verify(self, target: str | None = None) -> bool:
         """Expand all alternatives of target, or of all rules when target is None, raising on an error."""
@@ -493,7 +496,7 @@ class CFGParser:
 
     # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-    def parse(self, target: str, words: str | list[str], debug: bool = False) -> dict:  # noqa: FBT001, FBT002
+    def parse(self, target: str, words: str | list[str], *, debug: bool = False) -> dict:
         """Parse the given sentence against the grammar loaded in the class.
 
         This method hides all errors (and returns False in that case). Use the
@@ -513,7 +516,7 @@ class CFGParser:
                  succeeds, else False.
         """
         try:
-            return self.parse_raw(target, words, debug)
+            return self.parse_raw(target, words, debug=debug)
 
         except GrammarError as ex:
             get_logger("grammar_parser").error(f"grammar_parser, Grammar error: {ex}")
@@ -523,7 +526,7 @@ class CFGParser:
             get_logger("grammar_parser").error(f"grammar_parser, Parse error: {ex}")
             return {}
 
-    def parse_raw(self, target: str, words: str | list[str], debug: bool = False) -> dict:  # noqa: FBT001, FBT002
+    def parse_raw(self, target: str, words: str | list[str], *, debug: bool = False) -> dict:
         """Parse the given sentence against the grammar loaded in the class.
 
         This method throws exceptions on failures, the self.parse function returns
@@ -548,7 +551,7 @@ class CFGParser:
 
         if target not in self.rules:
             msg = f"Target {target} not present in grammar rules"
-            raise Exception(msg)  # noqa: TRY002  # callers catch Exception
+            raise GrammarError(msg)
 
         rule = self.rules[target]
 
@@ -734,7 +737,7 @@ class CFGParser:
         """Return the rule as one expression, with the alternatives as '(a|b)'."""
         if lname not in self.rules:
             msg = f"Target {lname} not present in grammar rules"
-            raise Exception(msg)  # noqa: TRY002  # callers catch Exception
+            raise GrammarError(msg)
 
         rule = self.rules[lname]
 
