@@ -4,7 +4,7 @@
 
 Parser for (Context Free) Grammars
 
-Coming from the ROS 1 version? See [MIGRATION.md](MIGRATION.md).
+Coming from the ROS 1 version? See [MIGRATION.md](https://github.com/tue-robotics/grammar_parser/blob/master/MIGRATION.md).
 
 Example grammars:
 
